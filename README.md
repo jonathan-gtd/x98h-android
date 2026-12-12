@@ -4,6 +4,12 @@ Clean, mainline-kernel **Android 16 TV** (pure AOSP / GloDroid) for the **Vontar
 
 Prebuilt bootable microSD images are available on the [Releases](https://github.com/jonathan-gtd/x98h-android/releases) page.
 
+## Screenshots
+
+| About (Android 16 TV on X98H Pro) | Display & Sound | Resolution Selection |
+|---|---|---|
+| ![About](docs/screenshots/about.png) | ![Display & Sound](docs/screenshots/display.png) | ![Resolution](docs/screenshots/resolution.png) |
+
 ## Hardware Support
 
 | Component | Implementation | Notes |

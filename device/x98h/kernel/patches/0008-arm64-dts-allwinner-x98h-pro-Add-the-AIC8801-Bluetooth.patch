@@ -1,0 +1,32 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: allwinner: x98h-pro: Add the AIC8801 Bluetooth
+
+The AIC8801 combo has its Bluetooth on UART1 (PG6-PG9, RTS/CTS), patched over
+SDIO by the Wi-Fi driver and configured there (see 0009) with flow
+control. GPIOs from the vendor device tree: bt_rst_n PG19 (enable),
+bt_wake PG17 (host wakes the chip), bt_hostwake PG16 (chip wakes the host).
+Bound by the hci_aic8800 serdev driver of this tree.
+
+---
+ arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
+@@ -97,3 +97,13 @@
+ 		     "allwinner,sun50i-h5-emmc";
+ 	/delete-property/ mmc-hs200-1_8v;
+ };
++
++&uart1 {
++	bluetooth {
++		compatible = "aic,aic8800-bt";
++		enable-gpios = <&pio 6 19 GPIO_ACTIVE_HIGH>;		/* PG19 */
++		device-wakeup-gpios = <&pio 6 17 GPIO_ACTIVE_HIGH>;	/* PG17 */
++		host-wakeup-gpios = <&pio 6 16 GPIO_ACTIVE_HIGH>;	/* PG16 */
++		max-speed = <115200>;
++	};
++};
+--
+2.43.0

@@ -1,0 +1,48 @@
+From 0bb522e2f663d1a03f70610744532fe1016c4dc1 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 22:48:55 +0100
+Subject: [PATCH] fstab: x98h: File-based encryption without metadata
+ encryption
+
+The X98H runs a mainline kernel (ophub 6.18), which has no dm-default-key
+target: vold cannot set up metadata encryption and the boot stops.
+keydirectory alone enables metadata encryption in fs_mgr, so it is
+dropped too.
+---
+ platform/fstab/fstab.cpp | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/platform/fstab/fstab.cpp b/platform/fstab/fstab.cpp
+index 722b70f..6681456 100644
+--- a/platform/fstab/fstab.cpp
++++ b/platform/fstab/fstab.cpp
+@@ -5,10 +5,14 @@
+ 
+ // '<ALL>' will be replaced with '*' . '*' can't be used since it will be interpreted as a comment by C preprocessor
+ 
+-#ifdef platform_sunxi
+-#define __FILE_ENCRYPT__ fileencryption=adiantum,metadata_encryption=adiantum
++#if defined(device_x98h)
++// Noyau Linux standard (ophub) : pas de cible dm-default-key, donc pas de chiffrement des métadonnées.
++// keydirectory suffit à le déclencher (fs_mgr), il est donc retiré aussi.
++#define __FILE_ENCRYPT__ fileencryption=adiantum
++#elif defined(platform_sunxi)
++#define __FILE_ENCRYPT__ fileencryption=adiantum,metadata_encryption=adiantum,keydirectory=/metadata/vold/metadata_encryption
+ #else
+-#define __FILE_ENCRYPT__ fileencryption=aes-256-xts:aes-256-cts
++#define __FILE_ENCRYPT__ fileencryption=aes-256-xts:aes-256-cts,keydirectory=/metadata/vold/metadata_encryption
+ #endif
+ 
+ system                              /system         ext4    ro,barrier=1                          wait,first_stage_mount,logical,slotselect
+@@ -23,7 +27,7 @@ vendor_dlkm                         /vendor_dlkm    ext4    ro,noatime,errors=pa
+ // /dev/block/by-name/vendor_boot      /vendor_boot    emmc    defaults                              defaults,slotselect,avb=vendor_boot
+ 
+ /dev/block/by-name/metadata         /metadata       ext4    noatime,nosuid,nodev,discard,sync     wait,check,formattable,first_stage_mount
+-/dev/block/by-name/userdata         /data           ext4    noatime,nosuid,nodev,barrier=1        wait,check,latemount,quota,formattable,__FILE_ENCRYPT__,keydirectory=/metadata/vold/metadata_encryption
++/dev/block/by-name/userdata         /data           ext4    noatime,nosuid,nodev,barrier=1        wait,check,latemount,quota,formattable,__FILE_ENCRYPT__
+ 
+ // USB storage
+ #ifdef platform_broadcom
+-- 
+2.34.1
+

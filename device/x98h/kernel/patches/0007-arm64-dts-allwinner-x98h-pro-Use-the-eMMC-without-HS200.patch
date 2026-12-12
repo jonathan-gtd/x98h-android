@@ -1,0 +1,27 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: allwinner: x98h-pro: Use the eMMC without HS200
+
+In HS200 the eMMC fails to initialise (mmc2: error -110) and sync_bdevs()
+then hangs every reboot. Same settings as the box's working Linux DTB: no
+HS200, and "allwinner,sun50i-h5-emmc" last in the compatible list so that the
+sunxi-mmc driver keeps DDR off (it failed writes to boot0).
+
+---
+ arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
+@@ -91,3 +91,9 @@
+ &reg_dcdc1 {
+ 	regulator-max-microvolt = <990000>;
+ };
++
++&mmc2 {
++	compatible = "allwinner,sun50i-h616-emmc", "allwinner,sun50i-a100-emmc",
++		     "allwinner,sun50i-h5-emmc";
++	/delete-property/ mmc-hs200-1_8v;
++};
+--
+2.43.0

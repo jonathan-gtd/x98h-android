@@ -1,0 +1,28 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] DisplayManagerService: Fix setGlobalUserPreferredDisplayMode early return
+
+DisplayManager.setGlobalUserPreferredDisplayMode() passes
+Display.INVALID_DISPLAY (-1), for which getDeviceForDisplayLocked() always
+returns null. Returning early when displayDevice == null makes the
+Display.INVALID_DISPLAY branch unreachable and prevents Android TV's
+Display > Resolution setting from ever saving a mode.
+
+---
+ .../java/com/android/server/display/DisplayManagerService.java | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/services/core/java/com/android/server/display/DisplayManagerService.java b/services/core/java/com/android/server/display/DisplayManagerService.java
+--- a/services/core/java/com/android/server/display/DisplayManagerService.java
++++ b/services/core/java/com/android/server/display/DisplayManagerService.java
+@@ -2894,8 +2894,7 @@ public final class DisplayManagerService extends SystemService {
+                 throw new IllegalArgumentException("width, height and refresh rate of mode should "
+                         + "be greater than 0 when setting the global user preferred display mode.");
+             }
+-            DisplayDevice displayDevice = getDeviceForDisplayLocked(displayId);
+-            if (displayDevice == null) {
++            if (displayId != Display.INVALID_DISPLAY && getDeviceForDisplayLocked(displayId) == null) {
+                 return;
+             }
+             if (!mFlags.isModeSwitchWithoutSavingEnabled()) {
+-- 
+2.43.0

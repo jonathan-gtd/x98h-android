@@ -1,0 +1,102 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] mm: shmem: Answer ashmem ioctls on memfd
+
+Android 16 user space still issues ashmem ioctls on the memfd regions that
+replaced /dev/ashmem (libcutils when /proc is out of reach, Chromium sandboxed
+renderers). The Android common kernel answers them; mainline does not, and
+WebView renderers crash. Implement the same subset on memfd files: size, name,
+protection mask (F_SEAL_FUTURE_WRITE) and no-op pinning.
+
+---
+diff --git a/mm/shmem.c b/mm/shmem.c
+index 8e93b7f03..f5b834311 100644
+--- a/mm/shmem.c
++++ b/mm/shmem.c
+@@ -5309,6 +5309,74 @@ static const struct address_space_operations shmem_aops = {
+ 	.error_remove_folio = shmem_error_remove_folio,
+ };
+ 
++#ifdef CONFIG_MEMFD_CREATE
++/*
++ * Ashmem compatibility on memfd, as in the Android common kernel: Android 16 user space (libcutils,
++ * Chromium's sandboxed renderers) still issues ashmem ioctls on the memfd regions that replaced
++ * /dev/ashmem. Only memfd files answer; other shmem files keep returning -ENOTTY.
++ */
++#define SHMEM_ASHMEM_NAME_LEN		256
++#define SHMEM_ASHMEMIOC			0x77
++#define SHMEM_ASHMEM_SET_NAME		_IOW(SHMEM_ASHMEMIOC, 1, char[SHMEM_ASHMEM_NAME_LEN])
++#define SHMEM_ASHMEM_GET_NAME		_IOR(SHMEM_ASHMEMIOC, 2, char[SHMEM_ASHMEM_NAME_LEN])
++#define SHMEM_ASHMEM_SET_SIZE		_IOW(SHMEM_ASHMEMIOC, 3, size_t)
++#define SHMEM_ASHMEM_GET_SIZE		_IO(SHMEM_ASHMEMIOC, 4)
++#define SHMEM_ASHMEM_SET_PROT_MASK	_IOW(SHMEM_ASHMEMIOC, 5, unsigned long)
++#define SHMEM_ASHMEM_GET_PROT_MASK	_IO(SHMEM_ASHMEMIOC, 6)
++#define SHMEM_ASHMEM_PIN		_IOW(SHMEM_ASHMEMIOC, 7, struct shmem_ashmem_pin)
++#define SHMEM_ASHMEM_UNPIN		_IOW(SHMEM_ASHMEMIOC, 8, struct shmem_ashmem_pin)
++#define SHMEM_ASHMEM_GET_PIN_STATUS	_IO(SHMEM_ASHMEMIOC, 9)
++#define SHMEM_ASHMEM_PURGE_ALL_CACHES	_IO(SHMEM_ASHMEMIOC, 10)
++
++struct shmem_ashmem_pin {
++	__u32 offset;
++	__u32 len;
++};
++
++static long shmem_ashmem_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
++{
++	char name[SHMEM_ASHMEM_NAME_LEN] = {};
++	const char *dname;
++	long seals;
++
++	if (_IOC_TYPE(cmd) != SHMEM_ASHMEMIOC)
++		return -ENOTTY;
++	seals = memfd_fcntl(file, F_GET_SEALS, 0);
++	if (seals < 0)
++		return -ENOTTY;
++
++	switch (cmd) {
++	case SHMEM_ASHMEM_GET_SIZE:
++		return i_size_read(file_inode(file));
++	case SHMEM_ASHMEM_SET_SIZE:
++		return arg == i_size_read(file_inode(file)) ? 0 : -EINVAL;
++	case SHMEM_ASHMEM_GET_PROT_MASK:
++		if (seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE))
++			return PROT_READ | PROT_EXEC;
++		return PROT_READ | PROT_WRITE | PROT_EXEC;
++	case SHMEM_ASHMEM_SET_PROT_MASK:
++		if (arg & PROT_WRITE)
++			return (seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE)) ? -EINVAL : 0;
++		return memfd_fcntl(file, F_ADD_SEALS, F_SEAL_FUTURE_WRITE);
++	case SHMEM_ASHMEM_GET_NAME:
++		dname = file->f_path.dentry->d_name.name;
++		if (!strncmp(dname, "memfd:", 6))
++			dname += 6;
++		strscpy(name, dname, sizeof(name));
++		return copy_to_user((void __user *)arg, name, strlen(name) + 1) ? -EFAULT : 0;
++	case SHMEM_ASHMEM_SET_NAME:
++	case SHMEM_ASHMEM_PURGE_ALL_CACHES:
++		return 0;
++	case SHMEM_ASHMEM_PIN:		/* ASHMEM_NOT_PURGED: memfd pages are never purged */
++	case SHMEM_ASHMEM_UNPIN:
++		return 0;
++	case SHMEM_ASHMEM_GET_PIN_STATUS:
++		return 1;		/* ASHMEM_IS_PINNED */
++	}
++	return -ENOTTY;
++}
++#endif
++
+ static const struct file_operations shmem_file_operations = {
+ 	.mmap		= shmem_mmap,
+ 	.open		= shmem_file_open,
+@@ -5322,6 +5390,10 @@ static const struct file_operations shmem_file_operations = {
+ 	.splice_write	= iter_file_splice_write,
+ 	.fallocate	= shmem_fallocate,
+ #endif
++#ifdef CONFIG_MEMFD_CREATE
++	.unlocked_ioctl	= shmem_ashmem_ioctl,
++	.compat_ioctl	= shmem_ashmem_ioctl,
++#endif
+ };
+ 
+ #ifdef CONFIG_TMPFS_POSIX_ACL
+--
+2.43.0

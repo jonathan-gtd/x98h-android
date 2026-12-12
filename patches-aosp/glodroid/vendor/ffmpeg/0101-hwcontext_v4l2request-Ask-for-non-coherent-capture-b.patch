@@ -1,0 +1,31 @@
+From b0c6470e9e982e086927eeef94f81bc848920499 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 11:09:12 +0100
+Subject: [PATCH] hwcontext_v4l2request: Ask for non-coherent capture buffers
+
+Frames transferred to system memory are read by the CPU; write-combined
+buffers make that copy slow. The mapping already synchronises with
+DMA_BUF_IOCTL_SYNC.
+---
+ libavutil/hwcontext_v4l2request.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/libavutil/hwcontext_v4l2request.c b/libavutil/hwcontext_v4l2request.c
+index a4759ab..ba4d9fb 100644
+--- a/libavutil/hwcontext_v4l2request.c
++++ b/libavutil/hwcontext_v4l2request.c
+@@ -760,6 +760,11 @@ static AVBufferRef *v4l2request_v4l2_buffer_alloc(AVHWFramesContext *hwfc,
+         buffer->m.planes = (struct v4l2_plane *)(buffer + 1);
+     }
+ 
++    // Decoded frames are read back by the CPU: ask for cached (non-coherent) capture buffers,
++    // synchronised by DMA_BUF_IOCTL_SYNC when mapped. Drivers without cache hints ignore the flag.
++    if (!V4L2_TYPE_IS_OUTPUT(format->type))
++        buffers.flags = V4L2_MEMORY_FLAG_NON_COHERENT;
++
+     // Create the buffer
+     if (ioctl(fctxi->video_fd, VIDIOC_CREATE_BUFS, &buffers) < 0) {
+         av_log(hwfc, AV_LOG_ERROR, "Failed to create buffer of type %d: %s (%d)\n",
+-- 
+2.34.1
+

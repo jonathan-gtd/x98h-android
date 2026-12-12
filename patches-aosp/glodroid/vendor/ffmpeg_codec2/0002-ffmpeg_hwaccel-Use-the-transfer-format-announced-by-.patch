@@ -1,0 +1,56 @@
+From 7a1ce77c39a7878071eb28210a1757594b1835b0 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 10:29:51 +0100
+Subject: [PATCH] ffmpeg_hwaccel: Use the transfer format announced by the hw
+ frames context
+
+Map the frame when no transfer format is announced, and log the formats
+and sizes when retrieving a hardware frame fails.
+---
+ ffmpeg_utils/ffmpeg_hwaccel.c | 23 ++++++++++++++++++-----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/ffmpeg_utils/ffmpeg_hwaccel.c b/ffmpeg_utils/ffmpeg_hwaccel.c
+index 81f45af..78d8138 100644
+--- a/ffmpeg_utils/ffmpeg_hwaccel.c
++++ b/ffmpeg_utils/ffmpeg_hwaccel.c
+@@ -1,5 +1,6 @@
+ #define DEBUG_HWACCEL 0
+ #define LOG_TAG "HWACCEL"
++#include <libavutil/pixdesc.h>
+ #include <cutils/log.h>
+ #include <cutils/properties.h>
+ 
+@@ -87,12 +88,24 @@ int ffmpeg_hwaccel_get_frame(AVCodecContext *avctx __unused, AVFrame *frame) {
+         return AVERROR(ENOMEM);
+     }
+ 
+-    output->format = AV_PIX_FMT_NV12;
+-
+-    err = av_hwframe_transfer_data(output, frame, 0);
++    // Linear formats (NV12) are copied out; tiled ones (Allwinner NV12_32L32, announced as YUV420P with no
++    // transfer format) are mapped, and the v4l2request mapping untiles them.
++    enum AVPixelFormat *formats = NULL;
++    err = av_hwframe_transfer_get_formats(frame->hw_frames_ctx, AV_HWFRAME_TRANSFER_DIRECTION_FROM,
++                                          &formats, 0);
++    output->format = (err >= 0 && formats) ? formats[0] : AV_PIX_FMT_NONE;
++    av_freep(&formats);
++
++    if (output->format != AV_PIX_FMT_NONE) {
++        err = av_hwframe_transfer_data(output, frame, 0);
++    } else {
++        err = av_hwframe_map(output, frame, AV_HWFRAME_MAP_READ);
++    }
+     if (err < 0) {
+-        ALOGE("ffmpeg_hwaccel_get_frame failed to transfer data: %s (%08x)",
+-              av_err2str(err), err);
++        const AVHWFramesContext *hwfc = (const AVHWFramesContext *)frame->hw_frames_ctx->data;
++        ALOGE("ffmpeg_hwaccel_get_frame failed to %s data: %s (%08x), sw_format %s, frame %dx%d, pool %dx%d",
++              output->format != AV_PIX_FMT_NONE ? "transfer" : "map", av_err2str(err), err,
++              av_get_pix_fmt_name(hwfc->sw_format), frame->width, frame->height, hwfc->width, hwfc->height);
+         goto fail;
+     }
+ 
+-- 
+2.34.1
+

@@ -1,0 +1,37 @@
+From f0586287232baef8ccd2b181f2bb9221c019a4d7 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 08:21:35 +0100
+Subject: [PATCH] kernel: Do not depend on the host installkernel for the arm64
+ install
+
+With installkernel (Debian/Ubuntu), the image is named vmlinuz-<version> even
+when it is the uncompressed Image; without it, the arm64 install.sh installs
+vmlinux-<version> but no config-<version>. Accept both image names and take the
+configuration from the build directory.
+---
+ platform/tools/makefile_kernel.mk | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/platform/tools/makefile_kernel.mk b/platform/tools/makefile_kernel.mk
+index 68c5fd1..3c47ab9 100644
+--- a/platform/tools/makefile_kernel.mk
++++ b/platform/tools/makefile_kernel.mk
+@@ -46,14 +46,16 @@ $(INSTALL_TARGET): $(BUILD_TARGET)
+ 
+ 	export KERNELRELEASE=$$(cat $(OUT_BUILD_DIR)/include/config/kernel.release)
+ 
+-	@mv $(OUT_INSTALL_DIR)/config-$${KERNELRELEASE} $(OUT_INSTALL_DIR)/config
++	@# the arm64 install.sh does not install config-*, only installkernel (Debian/Ubuntu) does
++	@cp $(OUT_BUILD_DIR)/.config $(OUT_INSTALL_DIR)/config
+ 	@mv $(OUT_INSTALL_DIR)/System.map-$${KERNELRELEASE} $(OUT_INSTALL_DIR)/System.map
+ 
+ 	@rm -rf $(OUT_INSTALL_DIR)/modules/lib/modules/GloDroid
+ 	@mv $(OUT_INSTALL_DIR)/modules/lib/modules/$${KERNELRELEASE} $(OUT_INSTALL_DIR)/modules/lib/modules/GloDroid
+ 
+ ifeq ($(TARGET_ARCH),arm64)
+-	@mv $(OUT_INSTALL_DIR)/vmlinux-$${KERNELRELEASE} $(OUT_INSTALL_DIR)/vmlinux
++	@# installkernel (Debian/Ubuntu) names the image vmlinuz-* even when it is the uncompressed Image
++	@mv $(OUT_INSTALL_DIR)/vmlinu[xz]-$${KERNELRELEASE} $(OUT_INSTALL_DIR)/vmlinux
+ 	@lz4c -f -c1 $(OUT_INSTALL_DIR)/vmlinux $(OUT_INSTALL_DIR)/kernel &>>$@ || (cat $@.tmp && exit 1)
+ else
+ 	@mv $(OUT_INSTALL_DIR)/vmlinuz-$${KERNELRELEASE} $(OUT_INSTALL_DIR)/vmlinuz

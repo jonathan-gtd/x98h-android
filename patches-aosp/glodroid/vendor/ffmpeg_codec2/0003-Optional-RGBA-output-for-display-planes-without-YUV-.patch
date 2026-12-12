@@ -1,0 +1,250 @@
+From 0b31d41cee3b83d6618626ce451a049ee5b3cb53 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 11:27:57 +0100
+Subject: [PATCH] Optional RGBA output for display planes without YUV support
+
+persist.ffmpeg_codec2.rgb_output=true makes the video decoder deliver
+RGBA_8888 instead of YV12. Allwinner DE33 planes (H616/H618) take RGB but
+neither YUV nor scaling in mainline, so video otherwise goes through the
+GPU, which cannot keep up. The conversion is unscaled, threaded
+(sws_scale_frame) and runs on a width rounded up to 16 so that the
+aarch64 NEON path applies; the extra columns are made black.
+---
+ C2FFMPEGVideoDecodeComponent.cpp | 115 ++++++++++++++++++++++++++-----
+ C2FFMPEGVideoDecodeInterface.cpp |   4 +-
+ ffmpeg_utils/ffmpeg_hwaccel.c    |  17 +++++
+ ffmpeg_utils/ffmpeg_hwaccel.h    |   2 +
+ 4 files changed, 120 insertions(+), 18 deletions(-)
+
+diff --git a/C2FFMPEGVideoDecodeComponent.cpp b/C2FFMPEGVideoDecodeComponent.cpp
+index a983b9b..3caba9d 100644
+--- a/C2FFMPEGVideoDecodeComponent.cpp
++++ b/C2FFMPEGVideoDecodeComponent.cpp
+@@ -21,6 +21,7 @@
+ 
+ extern "C" {
+ #include <libswscale/swscale.h>
++#include <libavutil/opt.h>
+ }
+ 
+ #include <SimpleC2Interface.h>
+@@ -268,28 +269,104 @@ c2_status_t C2FFMPEGVideoDecodeComponent::getOutputBuffer(C2GraphicView* outBuff
+     C2PlanarLayout layout = outBuffer->layout();
+     struct SwsContext* currentImgConvertCtx = mImgConvertCtx;
+ 
+-    data[0] = outBuffer->data()[C2PlanarLayout::PLANE_Y];
+-    data[1] = outBuffer->data()[C2PlanarLayout::PLANE_U];
+-    data[2] = outBuffer->data()[C2PlanarLayout::PLANE_V];
+-    linesize[0] = layout.planes[C2PlanarLayout::PLANE_Y].rowInc;
+-    linesize[1] = layout.planes[C2PlanarLayout::PLANE_U].rowInc;
+-    linesize[2] = layout.planes[C2PlanarLayout::PLANE_V].rowInc;
+-
+-    mImgConvertCtx = sws_getCachedContext(currentImgConvertCtx,
+-           mFrame->width, mFrame->height, (AVPixelFormat)mFrame->format,
+-           mFrame->width, mFrame->height, AV_PIX_FMT_YUV420P,
+-           SWS_BICUBIC, NULL, NULL, NULL);
++    const bool rgb = ffmpeg_output_rgb();
++    const AVPixelFormat out_format = rgb ? AV_PIX_FMT_RGBA : AV_PIX_FMT_YUV420P;
++
++    if (rgb) {
++        // RGBA output: display planes without YUV support (Allwinner DE33) can still show it.
++        data[0] = outBuffer->data()[C2PlanarLayout::PLANE_R];
++        linesize[0] = layout.planes[C2PlanarLayout::PLANE_R].rowInc;
++        data[1] = data[2] = NULL;
++        linesize[1] = linesize[2] = 0;
++    } else {
++        data[0] = outBuffer->data()[C2PlanarLayout::PLANE_Y];
++        data[1] = outBuffer->data()[C2PlanarLayout::PLANE_U];
++        data[2] = outBuffer->data()[C2PlanarLayout::PLANE_V];
++        linesize[0] = layout.planes[C2PlanarLayout::PLANE_Y].rowInc;
++        linesize[1] = layout.planes[C2PlanarLayout::PLANE_U].rowInc;
++        linesize[2] = layout.planes[C2PlanarLayout::PLANE_V].rowInc;
++    }
++
++    const int conv_width = mFrame->width;  // rounded up to 16 by ffmpeg_hwaccel_get_frame()
++    const int dst_width = conv_width;
++    if (rgb) {
++        mImgConvertCtx = currentImgConvertCtx;  // created below, once per decoder
++    } else {
++        mImgConvertCtx = sws_getCachedContext(currentImgConvertCtx,
++               mFrame->width, mFrame->height, (AVPixelFormat)mFrame->format,
++               dst_width, mFrame->height, out_format,
++               rgb ? SWS_FAST_BILINEAR : SWS_BICUBIC, NULL, NULL, NULL);
++    }
++    if (rgb && mImgConvertCtx == NULL) {
++        // Threaded RGB conversion: one A53 core cannot convert 1080p at 24 frames/s.
++        mImgConvertCtx = sws_alloc_context();
++        if (mImgConvertCtx) {
++            av_opt_set_int(mImgConvertCtx, "srcw", conv_width, 0);
++            av_opt_set_int(mImgConvertCtx, "srch", mFrame->height, 0);
++            av_opt_set_int(mImgConvertCtx, "src_format", mFrame->format, 0);
++            av_opt_set_int(mImgConvertCtx, "dstw", dst_width, 0);
++            av_opt_set_int(mImgConvertCtx, "dsth", mFrame->height, 0);
++            av_opt_set_int(mImgConvertCtx, "dst_format", out_format, 0);
++            av_opt_set_int(mImgConvertCtx, "sws_flags", SWS_FAST_BILINEAR, 0);
++            av_opt_set_int(mImgConvertCtx, "threads", 3, 0);
++            if (sws_init_context(mImgConvertCtx, NULL, NULL) < 0)
++                sws_freeContext(mImgConvertCtx), mImgConvertCtx = NULL;
++        }
++    }
+     if (mImgConvertCtx && mImgConvertCtx != currentImgConvertCtx) {
+         ALOGD("getOutputBuffer: created video converter - %s => %s",
+-              av_get_pix_fmt_name((AVPixelFormat)mFrame->format), av_get_pix_fmt_name(AV_PIX_FMT_YUV420P));
++              av_get_pix_fmt_name((AVPixelFormat)mFrame->format), av_get_pix_fmt_name(out_format));
++        if (rgb) {
++            // BT.709 for HD (and when tagged so), BT.601 otherwise; limited range in, full range out.
++            int cs = (mFrame->colorspace == AVCOL_SPC_BT709 ||
++                      (mFrame->colorspace == AVCOL_SPC_UNSPECIFIED && mFrame->height >= 720))
++                             ? SWS_CS_ITU709 : SWS_CS_ITU601;
++            int src_full = mFrame->color_range == AVCOL_RANGE_JPEG;
++            sws_setColorspaceDetails(mImgConvertCtx, sws_getCoefficients(cs), src_full,
++                                     sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
++        }
+ 
+     } else if (! mImgConvertCtx) {
+         ALOGE("getOutputBuffer: cannot initialize the conversion context");
+         return C2_NO_MEMORY;
+     }
+ 
+-    sws_scale(mImgConvertCtx, mFrame->data, mFrame->linesize,
+-              0, mFrame->height, data, linesize);
++    if (rgb) {
++        // sws_scale_frame() is the call that honours the "threads" option.
++        AVFrame* dst = av_frame_alloc();
++        if (!dst) return C2_NO_MEMORY;
++        dst->format = out_format;
++        dst->width = dst_width;
++        dst->height = mFrame->height;
++        dst->data[0] = data[0];
++        dst->linesize[0] = linesize[0];
++        // Without buf[0], sws_scale_frame() would allocate its own destination: wrap the
++        // graphic buffer in a reference that frees nothing.
++        dst->buf[0] = av_buffer_create(data[0], (size_t)linesize[0] * mFrame->height,
++                                       [](void*, uint8_t*) {}, NULL, 0);
++        if (!dst->buf[0]) {
++            av_frame_free(&dst);
++            return C2_NO_MEMORY;
++        }
++        int ret = sws_scale_frame(mImgConvertCtx, dst, mFrame);
++        av_frame_free(&dst);
++        if (ret < 0) {
++            ALOGE("getOutputBuffer: sws_scale_frame failed: %d", ret);
++            return C2_CORRUPTED;
++        }
++    } else {
++        sws_scale(mImgConvertCtx, mFrame->data, mFrame->linesize,
++                  0, mFrame->height, data, linesize);
++    }
++
++    if (rgb) {
++        // Columns between the frame width and the aligned buffer width: opaque black.
++        const int pad = ((mFrame->width + 31) & ~31) - mFrame->width;
++        for (int y = 0; pad > 0 && y < mFrame->height; y++) {
++            uint32_t* row = (uint32_t*)(data[0] + (size_t)y * linesize[0]) + mFrame->width;
++            for (int x = 0; x < pad; x++) row[x] = 0xff000000u;
++        }
++    }
+ 
+     return C2_OK;
+ }
+@@ -469,12 +546,16 @@ c2_status_t C2FFMPEGVideoDecodeComponent::outputFrame(
+ 
+     std::shared_ptr<C2GraphicBlock> block;
+ 
+-    err = pool->fetchGraphicBlock(mFrame->width, mFrame->height, HAL_PIXEL_FORMAT_YV12,
++    const int out_hal_format = ffmpeg_output_rgb() ? HAL_PIXEL_FORMAT_RGBA_8888 : HAL_PIXEL_FORMAT_YV12;
++    // RGB: width rounded up to 32 (1918 -> 1920) so that a 1080p display shows the frame unscaled on
++    // planes that cannot scale (Allwinner DE33).
++    const int out_width = ffmpeg_output_rgb() ? ((mFrame->width + 31) & ~31) : mFrame->width;
++    err = pool->fetchGraphicBlock(out_width, mFrame->height, out_hal_format,
+                                   { C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE }, &block);
+ 
+     if (err != C2_OK) {
+         ALOGE("outputFrame: failed to fetch graphic block %d x %d (%x) err = %d",
+-              mFrame->width, mFrame->height, HAL_PIXEL_FORMAT_YV12, err);
++              mFrame->width, mFrame->height, out_hal_format, err);
+         return C2_CORRUPTED;
+     }
+ 
+@@ -488,7 +569,7 @@ c2_status_t C2FFMPEGVideoDecodeComponent::outputFrame(
+ 
+     err = getOutputBuffer(&wView);
+     if (err == C2_OK) {
+-        std::shared_ptr<C2Buffer> buffer = createGraphicBuffer(std::move(block), C2Rect(mFrame->width, mFrame->height));
++        std::shared_ptr<C2Buffer> buffer = createGraphicBuffer(std::move(block), C2Rect(out_width, mFrame->height));
+ 
+         buffer->setInfo(mIntf->getPixelFormatInfo());
+ 
+diff --git a/C2FFMPEGVideoDecodeInterface.cpp b/C2FFMPEGVideoDecodeInterface.cpp
+index 0809261..b6e67aa 100644
+--- a/C2FFMPEGVideoDecodeInterface.cpp
++++ b/C2FFMPEGVideoDecodeInterface.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include <media/stagefright/foundation/MediaDefs.h>
+ #include "C2FFMPEGVideoDecodeInterface.h"
++#include "ffmpeg_hwaccel.h"
+ 
+ namespace android {
+ 
+@@ -235,7 +236,8 @@ C2FFMPEGVideoDecodeInterface::C2FFMPEGVideoDecodeInterface(
+     addParameter(
+             DefineParam(mPixelFormat, C2_PARAMKEY_PIXEL_FORMAT)
+             .withConstValue(new C2StreamPixelFormatInfo::output(
+-                                 0u, HAL_PIXEL_FORMAT_YV12))
++                                 0u, ffmpeg_output_rgb() ? HAL_PIXEL_FORMAT_RGBA_8888
++                                                         : HAL_PIXEL_FORMAT_YV12))
+             .build());
+ 
+     addParameter(
+diff --git a/ffmpeg_utils/ffmpeg_hwaccel.c b/ffmpeg_utils/ffmpeg_hwaccel.c
+index 78d8138..98e634a 100644
+--- a/ffmpeg_utils/ffmpeg_hwaccel.c
++++ b/ffmpeg_utils/ffmpeg_hwaccel.c
+@@ -74,6 +74,13 @@ int ffmpeg_hwaccel_init(AVCodecContext *avctx) {
+ void ffmpeg_hwaccel_deinit(AVCodecContext *avctx __unused) {
+ }
+ 
++int ffmpeg_output_rgb(void) {
++    static int rgb = -1;
++    if (rgb < 0)
++        rgb = property_get_bool("persist.ffmpeg_codec2.rgb_output", 0);
++    return rgb;
++}
++
+ int ffmpeg_hwaccel_get_frame(AVCodecContext *avctx __unused, AVFrame *frame) {
+     if (!frame->hw_frames_ctx) {
+         // Frame is not hw-accel
+@@ -109,6 +116,16 @@ int ffmpeg_hwaccel_get_frame(AVCodecContext *avctx __unused, AVFrame *frame) {
+         goto fail;
+     }
+ 
++    // RGB output: widen to a multiple of 16 when the decoded lines hold it (1918 -> 1920), so that
++    // the aarch64 NEON NV12->RGB conversion applies.
++    if (ffmpeg_output_rgb() && (output->width & 15)) {
++        const AVHWFramesContext *fc = (const AVHWFramesContext *)frame->hw_frames_ctx->data;
++        const int w16 = (output->width + 15) & ~15;
++        if (w16 <= fc->width && output->linesize[0] >= w16 &&
++            (!output->data[1] || output->linesize[1] >= w16))
++            output->width = w16;
++    }
++
+     err = av_frame_copy_props(output, frame);
+     if (err < 0) {
+         ALOGE("ffmpeg_hwaccel_get_frame failed to copy frame properties: %s (%08x)",
+diff --git a/ffmpeg_utils/ffmpeg_hwaccel.h b/ffmpeg_utils/ffmpeg_hwaccel.h
+index 0d520d1..378199a 100644
+--- a/ffmpeg_utils/ffmpeg_hwaccel.h
++++ b/ffmpeg_utils/ffmpeg_hwaccel.h
+@@ -10,6 +10,8 @@ extern "C" {
+ extern int  ffmpeg_hwaccel_init(AVCodecContext *avctx);
+ extern void ffmpeg_hwaccel_deinit(AVCodecContext *avctx);
+ extern int  ffmpeg_hwaccel_get_frame(AVCodecContext *avctx, AVFrame *frame);
++/* persist.ffmpeg_codec2.rgb_output: deliver RGBA instead of YV12 (read once). */
++extern int  ffmpeg_output_rgb(void);
+ 
+ #ifdef __cplusplus
+ };
+-- 
+2.34.1
+

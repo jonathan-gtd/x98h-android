@@ -1,0 +1,7 @@
+// Afficheur 7 segments de la X98H Pro (voir x98h-vfd.c)
+cc_binary {
+    name: "x98h-vfd",
+    vendor: true,
+    srcs: ["x98h-vfd.c"],
+    cflags: ["-Wall", "-Werror"],
+}

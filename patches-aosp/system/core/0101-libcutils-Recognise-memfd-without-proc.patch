@@ -1,0 +1,33 @@
+From ad57b3f6433abf1b65ac3512c6fd09188489bf5b Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 12:54:29 +0100
+Subject: [PATCH] libcutils: Recognise memfd without /proc
+
+Sandboxed processes such as WebView renderers cannot read /proc/self/fd.
+Without /dev/ashmem, they then failed on every shared memory region and
+rendered nothing. On kernels that answer ashmem ioctls on memfd, use
+ASHMEM_GET_SIZE to recognise the region.
+
+Change-Id: I830f3139cfd4a0825c3dcb14f8ddbeb2fd31e187
+---
+ libcutils/ashmem-dev.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/libcutils/ashmem-dev.cpp b/libcutils/ashmem-dev.cpp
+index 6fddc49..d129c2d 100644
+--- a/libcutils/ashmem-dev.cpp
++++ b/libcutils/ashmem-dev.cpp
+@@ -201,6 +201,10 @@ static bool is_memfd_fd(int fd) {
+     std::string fd_path = android::base::StringPrintf("/proc/self/fd/%d", fd);
+     std::string result;
+     if (!android::base::Readlink(fd_path, &result)) {
++        // Sandboxed processes (WebView renderers) cannot read /proc. On kernels that answer ashmem
++        // ioctls on memfd and have no /dev/ashmem, a region that answers them is a memfd.
++        int size = TEMP_FAILURE_RETRY(ioctl(fd, ASHMEM_GET_SIZE, NULL));
++        if (size >= 0) return true;
+         ALOGE("readlink(%s) failed: %m", fd_path.c_str());
+         return false;
+     }
+-- 
+2.34.1
+

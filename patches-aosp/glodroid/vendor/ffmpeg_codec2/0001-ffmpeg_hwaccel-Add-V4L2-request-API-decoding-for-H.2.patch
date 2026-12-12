@@ -1,0 +1,46 @@
+From 8c5d36c5a77a01cab655726146da6b276f477e03 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 21:26:52 +0100
+Subject: [PATCH] ffmpeg_hwaccel: Add V4L2 request API decoding for H.264,
+ HEVC, MPEG-2 and VP8
+
+Stateless decoders such as Allwinner Cedrus are driven by FFmpeg through the
+V4L2 request API (v4l2request hwaccel). When persist.ffmpeg_codec2.v4l2request
+is true, use a hardware device for every codec Cedrus can decode. Without the
+property, keep the previous behaviour (HEVC only, persist.ffmpeg_codec2.v4l2.h265).
+---
+ ffmpeg_utils/ffmpeg_hwaccel.c | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/ffmpeg_utils/ffmpeg_hwaccel.c b/ffmpeg_utils/ffmpeg_hwaccel.c
+index 06f3647..81f45af 100644
+--- a/ffmpeg_utils/ffmpeg_hwaccel.c
++++ b/ffmpeg_utils/ffmpeg_hwaccel.c
+@@ -6,8 +6,26 @@
+ #include "ffmpeg_hwaccel.h"
+ #include "libavutil/opt.h"
+ 
++// Décodage matériel par l'API V4L2 « request » (FFmpeg avec v4l2request, décodeurs « stateless » comme Cedrus
++// des Allwinner) : persist.ffmpeg_codec2.v4l2request=true l'active pour les codecs que Cedrus sait décoder.
++// Sinon, comportement d'origine : HEVC seul, avec persist.ffmpeg_codec2.v4l2.h265.
++static int hwaccel_wanted(enum AVCodecID id) {
++    if (property_get_bool("persist.ffmpeg_codec2.v4l2request", 0)) {
++        switch (id) {
++            case AV_CODEC_ID_H264:
++            case AV_CODEC_ID_HEVC:
++            case AV_CODEC_ID_MPEG2VIDEO:
++            case AV_CODEC_ID_VP8:
++                return 1;
++            default:
++                return 0;
++        }
++    }
++    return id == AV_CODEC_ID_HEVC && property_get_bool("persist.ffmpeg_codec2.v4l2.h265", 0);
++}
++
+ int ffmpeg_hwaccel_init(AVCodecContext *avctx) {
+-    if (avctx->codec_id != AV_CODEC_ID_HEVC || !property_get_bool("persist.ffmpeg_codec2.v4l2.h265", 0))
++    if (!hwaccel_wanted(avctx->codec_id))
+         return 0;
+ 
+     // Find codec information. At this point, AVCodecContext.codec may not be

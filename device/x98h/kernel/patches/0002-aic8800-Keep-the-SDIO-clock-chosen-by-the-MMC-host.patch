@@ -1,0 +1,16 @@
+aic8800: Keep the SDIO clock chosen by the MMC host
+
+At 50 MHz the Allwinner H616 MMC controller stays in legacy mode and firmware download fails with -110
+(seen on the X98H Pro). With 0 the driver keeps the host clock (33 MHz), as on the Linux of this box.
+
+--- a/drivers/net/wireless/aicsemi/aic8800/sdio/bsp/aic_bsp_driver.h	2026-12-09 21:39:45.188571510 +0100
++++ b/drivers/net/wireless/aicsemi/aic8800/sdio/bsp/aic_bsp_driver.h	2026-12-09 21:39:45.189619014 +0100
+@@ -529,7 +529,7 @@
+ #define AICBT_TXPWR_LVL_DEFAULT_8800d80x2 AICBT_TXPWR_LVL_8800d80x2
+ 
+ 
+-#define FEATURE_SDIO_CLOCK          50000000 // 0: default, other: target clock rate
++#define FEATURE_SDIO_CLOCK          0 // 0: default, other: target clock rate
+ #define FEATURE_SDIO_CLOCK_V3       150000000 // 0: default, other: target clock rate
+ #define FEATURE_SDIO_PHASE          2        // 0: default, 2: 180°
+ 

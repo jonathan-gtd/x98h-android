@@ -1,0 +1,26 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] media: cedrus: Allow cache hints on the capture queue
+
+Decoded frames are read back by the CPU on Android (FFmpeg codec2 copies them
+into graphic buffers). With the default write-combined mapping those reads are
+slow: on the H616 the copy alone takes a third of a core at 1080p. Let user
+space ask for non-coherent (cached) capture buffers; it synchronises them with
+DMA_BUF_IOCTL_SYNC.
+
+---
+ drivers/staging/media/sunxi/cedrus/cedrus_video.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_video.c b/drivers/staging/media/sunxi/cedrus/cedrus_video.c
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_video.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_video.c
+@@ -660,6 +660,7 @@
+ 	dst_vq->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
+ 	dst_vq->lock = &ctx->dev->dev_mutex;
+ 	dst_vq->dev = ctx->dev->dev;
++	dst_vq->allow_cache_hints = 1;
+ 
+ 	return vb2_queue_init(dst_vq);
+ }
+--
+2.43.0

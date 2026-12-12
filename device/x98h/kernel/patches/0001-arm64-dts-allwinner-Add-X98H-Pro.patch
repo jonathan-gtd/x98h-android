@@ -1,0 +1,77 @@
+arm64: dts: allwinner: Add X98H Pro (gigabit Ethernet, eMMC without DDR)
+
+Gigabit Ethernet on emac0 (RGMII), eMMC without DDR modes, DDR3 at 1.5 V: as tested on this box under Linux.
+
+diff -Nru a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
+--- a/arch/arm64/boot/dts/allwinner/Makefile	2026-12-09 21:39:45.171297714 +0100
++++ b/arch/arm64/boot/dts/allwinner/Makefile	2026-12-09 21:39:45.172839335 +0100
+@@ -64,6 +64,7 @@
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h618-vontar-h618.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h618-x98h.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h618-x98h-100mb.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h618-x98h-pro.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h618-yuzukihd-chameleon.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-2024.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-h.dtb
+diff -Nru a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts	1970-01-01 01:00:00.000000000 +0100
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts	2026-12-09 21:39:45.176338260 +0100
+@@ -0,0 +1,58 @@
++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++/*
++ * X98H Pro (H618, 4 Gio DDR3, PMIC AXP313A/AXP1530, Ethernet gigabit RGMII, Wi-Fi AIC8800 en SDIO).
++ * Base : sun50i-h618-x98h.dts d'ophub (linux-6.18.y). Écarts, tous éprouvés sous Linux sur cette box
++ * (~/dev/x98h-armbian, DTB « gbe-v4 ») :
++ *  - Ethernet gigabit sur emac0 (RGMII, PHY Maxio en 1, remise à zéro sur PI16) au lieu du 100 Mbit/s d'emac1 ;
++ *    retards 700/2000 ps : ceux du firmware d'origine (tx-delay 7, rx-delay 20 en pas de 100 ps) ;
++ *  - eMMC sans DDR : le contrôleur échoue en DDR (erreurs de données en écriture) ;
++ *  - dcdc3 (mémoire DDR3) à 1,5 V et 1 ms de stabilisation sur dcdc2, comme le U-Boot de la box.
++ */
++
++#include "sun50i-h618-x98h.dts"
++
++/ {
++	model = "X98H Pro";
++
++	aliases {
++		ethernet0 = &emac0;
++	};
++};
++
++&emac0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&ext_rgmii_pins>;
++	phy-mode = "rgmii";
++	phy-handle = <&ext_rgmii_phy>;
++	allwinner,tx-delay-ps = <700>;
++	allwinner,rx-delay-ps = <2000>;
++	status = "okay";
++};
++
++&mdio0 {
++	ext_rgmii_phy: ethernet-phy@1 {
++		compatible = "ethernet-phy-ieee802.3-c22";
++		reg = <1>;
++		reset-gpios = <&pio 8 16 GPIO_ACTIVE_LOW>;	/* PI16 */
++		reset-assert-us = <30000>;
++		reset-deassert-us = <150000>;
++	};
++};
++
++&emac1 {
++	status = "disabled";
++};
++
++&mmc2 {
++	/delete-property/ mmc-ddr-1_8v;
++	/delete-property/ mmc-ddr-3_3v;
++};
++
++&reg_dcdc2 {
++	regulator-settling-time-up-us = <1000>;
++};
++
++&reg_dcdc3 {
++	regulator-min-microvolt = <1500000>;
++	regulator-max-microvolt = <1500000>;
++};

@@ -1,0 +1,23 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] aic8800: Run the Bluetooth UART at 115200 baud
+
+On the X98H Pro (H618 UART1), long HCI commands such as Write EIR never get
+an answer at 1.5 Mbit/s and the controller setup times out. Configure the
+combo firmware for 115200 baud; the device tree sets the same speed.
+
+---
+diff --git a/drivers/net/wireless/aicsemi/aic8800/sdio/bsp/aic_bsp_driver.h b/drivers/net/wireless/aicsemi/aic8800/sdio/bsp/aic_bsp_driver.h
+index e1e6369f1..24dfaa6b8 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/sdio/bsp/aic_bsp_driver.h
++++ b/drivers/net/wireless/aicsemi/aic8800/sdio/bsp/aic_bsp_driver.h
+@@ -519,7 +519,7 @@ enum chip_rev {
+ #else
+ #define AICBT_BTPORT_DEFAULT            AICBT_BTPORT_UART
+ #endif
+-#define AICBT_UART_BAUD_DEFAULT         AICBT_UART_BAUD_1_5M
++#define AICBT_UART_BAUD_DEFAULT         AICBT_UART_BAUD_115200
+ #define AICBT_UART_FC_DEFAULT           AICBT_UART_FLOWCTRL_ENABLE
+ #define AICBT_LPM_ENABLE_DEFAULT 	    0
+ #define AICBT_TXPWR_LVL_DEFAULT         AICBT_TXPWR_LVL
+--
+2.43.0

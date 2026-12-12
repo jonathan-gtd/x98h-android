@@ -1,0 +1,61 @@
+From 903bda322021576fae84810858c5087eb02fabf4 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:46:56 +0100
+Subject: [PATCH] tv: Use the Android TV base without the Cuttlefish vendor
+ configuration
+
+device/google/cuttlefish/shared/tv/device_vendor.mk brings the whole Cuttlefish
+virtual device (vendor ueventd.rc, serial logging, virtual graphics, camera, tuner
+HAL examples), which clashes with GloDroid's own vendor files (ueventd.rc defined
+twice) and does not belong on real hardware. Inherit the device/google/atv products
+directly instead.
+---
+ common/device-tv.mk | 29 ++++++++++-------------------
+ 1 file changed, 10 insertions(+), 19 deletions(-)
+
+diff --git a/common/device-tv.mk b/common/device-tv.mk
+index c89360e..058a694 100644
+--- a/common/device-tv.mk
++++ b/common/device-tv.mk
+@@ -1,31 +1,22 @@
++# SPDX-License-Identifier: Apache-2.0
++#
++# Android TV on a real board: the Android TV base from device/google/atv, without the Cuttlefish virtual
++# device configuration (its vendor ueventd, serial logging, virtual graphics, camera and tuner HALs).
+ 
+ PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := false
+ 
+-#
+-# All components inherited here go to system image
+-#
+ $(call inherit-product, device/google/atv/products/atv_generic_system.mk)
+-
+-
+-#
+-# All components inherited here go to system_ext image
+-#
+ $(call inherit-product, device/google/atv/products/atv_system_ext.mk)
+-
+-#
+-# All components inherited here go to product image
+-#
+ $(call inherit-product, device/google/atv/products/atv_product.mk)
++$(call inherit-product, device/google/atv/products/atv_vendor.mk)
++$(call inherit-product, frameworks/native/build/phone-xhdpi-4096-dalvik-heap.mk)
+ 
+-#
+-# All components inherited here go to vendor image
+-#
+-$(call inherit-product, device/google/cuttlefish/shared/tv/device_vendor.mk)
+-
+-# Fallback IME and Home apps
+ PRODUCT_PACKAGES += LeanbackIME TvSampleLeanbackLauncher TvProvision
+ 
+-$(call inherit-product, device/google/atv/products/atv_vendor.mk)
++# HDMI: the board is a playback device (set-top box)
++PRODUCT_PROPERTY_OVERRIDES += \
++    ro.hdmi.device_type=4 \
++    ro.hdmi.cec_device_types=playback_device
+ 
+ PRODUCT_COPY_FILES += \
+     device/google/atv/products/bootanimations/bootanimation.zip:system/media/bootanimation.zip

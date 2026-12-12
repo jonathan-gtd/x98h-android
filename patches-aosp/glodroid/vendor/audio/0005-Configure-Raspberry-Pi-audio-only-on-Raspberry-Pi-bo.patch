@@ -1,0 +1,39 @@
+From 23fad7f1657be17d25e391d4dd88a92a7e7f6dad Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:24:19 +0100
+Subject: [PATCH] Configure Raspberry Pi audio only on Raspberry Pi boards
+
+The Raspberry Pi model detection set persist.vendor.audio.primary.card_name and the
+mixer configuration on every board, defaulting to the rpi4 Headphones card. On other
+boards (DT compatible without "raspberrypi,"), keep the properties set by the vendor.
+---
+ main.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/main.cpp b/main.cpp
+index 1f101a6..65f1179 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -69,6 +69,11 @@ static std::string detectRpiModel() {
+     std::string compat(buf, len);
+     LOG(INFO) << __func__ << ": DT compatible is '" << compat << "'";
+ 
++    if (compat.find("raspberrypi,") == std::string::npos) {
++        LOG(INFO) << __func__ << ": Not a Raspberry Pi, keeping the vendor audio properties";
++        return "";
++    }
++
+     if (compat.find(kRpi400Compat) != std::string::npos) {
+         LOG(INFO) << __func__ << ": Detected Raspberry Pi 400";
+         return "rpi400";
+@@ -142,7 +147,9 @@ int main() {
+     // Detect Raspberry Pi model from device tree and configure
+     // the appropriate ALSA card name and mixer controls.
+     std::string rpiModel = detectRpiModel();
+-    configureRpiPlatform(rpiModel);
++    if (!rpiModel.empty()) {
++        configureRpiPlatform(rpiModel);
++    }
+ 
+     // Load audio policy configuration from platform-specific XML file
+     // The configuration file location can be customized per platform:

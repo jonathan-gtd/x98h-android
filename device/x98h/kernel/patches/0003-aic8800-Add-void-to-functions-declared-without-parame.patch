@@ -1,0 +1,37 @@
+aic8800: Add (void) to functions declared without parameters
+
+Clang (AOSP) rejects them with the kernel -Werror=strict-prototypes. No functional change.
+
+diff -ru a/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aic_btsdio.c b/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aic_btsdio.c
+--- a/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aic_btsdio.c	2026-12-10 07:53:53.265462057 +0100
++++ b/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aic_btsdio.c	2026-12-10 07:53:53.266133546 +0100
+@@ -1205,7 +1205,7 @@
+ #endif
+ };
+ 
+-int btchr_init()
++int btchr_init(void)
+ {
+     int res = 0;
+     struct device *dev;
+diff -ru a/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aicwf_rx_prealloc.c b/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aicwf_rx_prealloc.c
+--- a/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aicwf_rx_prealloc.c	2026-12-10 07:53:53.268172901 +0100
++++ b/drivers/net/wireless/aicsemi/aic8800/sdio/fdrv/aicwf_rx_prealloc.c	2026-12-10 07:53:53.268808414 +0100
+@@ -49,7 +49,7 @@
+     spin_unlock_irqrestore(lock, flags);
+ }
+ 
+-int aicwf_prealloc_init()
++int aicwf_prealloc_init(void)
+ {
+     struct rx_buff *rxbuff;
+     int i = 0;
+@@ -79,7 +79,7 @@
+     return 0;
+ }
+ 
+-void aicwf_prealloc_exit()
++void aicwf_prealloc_exit(void)
+ {
+     struct rx_buff *rxbuff;
+     struct rx_buff *pos;

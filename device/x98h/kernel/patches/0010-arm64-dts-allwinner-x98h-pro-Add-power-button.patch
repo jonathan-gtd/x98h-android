@@ -1,0 +1,41 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: allwinner: x98h-pro: Add rear power button and dcdc1 settling time
+
+The vendor device tree wires the rear push button to PH8 (gpio-keys with
+pull-up and wakeup). Expose it as KEY_POWER (116) so it behaves like the
+remote power key (sleep/wake on short press, power menu on long press).
+Do not attach a separate pinctrl-0 gpio_in node: sunxi strict pinmux rejects
+gpiod_get() when pinctrl-0 already claimed the pin; use GPIO_PULL_UP instead.
+Also add 1 ms settling time on reg_dcdc1 (vdd-gpu-sys) matching reg_dcdc2.
+
+---
+ arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h618-x98h-pro.dts
+@@ -107,3 +107,21 @@
+ 		max-speed = <115200>;
+ 	};
+ };
++
++/ {
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		power-button {
++			label = "Power Button";
++			linux,code = <116>;	/* KEY_POWER */
++			gpios = <&pio 7 8 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;	/* PH8 */
++			debounce-interval = <20>;
++			wakeup-source;
++		};
++	};
++};
++
++&reg_dcdc1 {
++	regulator-settling-time-up-us = <1000>;
++};
+--
+2.43.0

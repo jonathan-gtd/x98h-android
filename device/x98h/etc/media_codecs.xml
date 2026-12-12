@@ -1,0 +1,12 @@
+<MediaCodecs>
+    <Settings>
+        <!-- Activer la variante standard AOSP slow-cpu (4x Cortex-A53) : plafonne les décodeurs logiciels
+             (dont AV1 dav1d et VP9) à 720p pour que YouTube TV choisisse H.264 matériel (Cedrus) en 1080p. -->
+        <Variant name="slow-cpu" enabled="true" update="true" />
+    </Settings>
+    <!-- Pas de media_codecs_v4l2_c2.xml : c2.v4l2.avc.decoder vise un décodeur V4L2 stateful et échoue
+         (0x80000000) sur Cedrus (stateless v4l2-request, géré par c2.ffmpeg.*). -->
+    <Include href="media_codecs_ffmpeg_c2.xml" />
+    <Include href="media_codecs_google_c2_audio.xml" />
+    <Include href="media_codecs_google_c2_video.xml" />
+</MediaCodecs>

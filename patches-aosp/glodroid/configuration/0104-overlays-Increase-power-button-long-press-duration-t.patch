@@ -1,0 +1,26 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] overlays: Increase power button long-press duration to 1s
+
+With TvFrameworkOverlay's config_longPressOnPowerBehavior=3 (shutdown
+without confirmation), the default 500 ms long-press threshold makes it
+too easy to accidentally power off the box when pressing the rear power
+button. Increase the threshold to 1000 ms.
+
+---
+ overlays/core/res/values/config.xml | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/overlays/core/res/values/config.xml b/overlays/core/res/values/config.xml
+--- a/overlays/core/res/values/config.xml
++++ b/overlays/core/res/values/config.xml
+@@ -42,4 +42,8 @@
+ 
+     <bool name="config_useDevInputEventForAudioJack">true</bool>
+ 
++    <!-- Éviter l'extinction involontaire sur appui un peu long du bouton Power -->
++    <integer name="config_longPressOnPowerDurationMs">1000</integer>
++    <integer name="config_globalActionsKeyTimeout">1000</integer>
++
+ </resources>
+-- 
+2.43.0

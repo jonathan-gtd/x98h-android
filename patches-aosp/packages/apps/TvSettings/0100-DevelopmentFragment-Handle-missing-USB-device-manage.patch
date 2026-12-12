@@ -1,0 +1,32 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] DevelopmentFragment: Handle missing USB device manager
+
+On TV boxes without a USB peripheral/gadget controller (host-only USB),
+UsbService.getCurrentFunctions() throws IllegalStateException because
+mDeviceManager is null, crashing DevelopmentActivity on open. Catch it
+and hide the USB configuration preference.
+
+---
+ .../tv/settings/system/development/DevelopmentFragment.java   | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/Settings/src/com/android/tv/settings/system/development/DevelopmentFragment.java b/Settings/src/com/android/tv/settings/system/development/DevelopmentFragment.java
+--- a/Settings/src/com/android/tv/settings/system/development/DevelopmentFragment.java
++++ b/Settings/src/com/android/tv/settings/system/development/DevelopmentFragment.java
+@@ -1517,7 +1517,13 @@ public class DevelopmentFragment extends SettingsPreferenceFragment implements
+             final List<Pair<String, String>> usbConfigurationValueTitlePairs =
+                     getSettableUsbConfigurationValueTitlePairs();
+             int index = 0;
+-            long functions = manager.getCurrentFunctions();
++            long functions;
++            try {
++                functions = manager.getCurrentFunctions();
++            } catch (IllegalStateException e) {
++                mUsbConfiguration.updatePreference(p -> p.setVisible(false));
++                return;
++            }
+             for (int i = 0; i < usbConfigurationValueTitlePairs.size(); i++) {
+                 if ((functions & UsbManager.usbFunctionsFromString(
+                         usbConfigurationValueTitlePairs.get(i).first)) != 0) {
+--
+2.43.0

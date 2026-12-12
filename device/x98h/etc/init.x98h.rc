@@ -1,0 +1,21 @@
+# X98H Pro : chargement du Wi-Fi AIC8800 (modules : le pilote lit ses micrologiciels dans /vendor, absent au
+# moment des pilotes intégrés au noyau). Noms relevés sous Linux (lsmod) : aic8800_sdio_bsp, aic8800_sdio_wlan.
+on early-boot
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -d /vendor/lib/modules -a aic8800_sdio_bsp aic8800_sdio_wlan
+
+# Décodeur vidéo Cedrus (V4L2 request) : nœuds créés en 0600 root, illisibles pour le service FFmpeg
+# (utilisateur mediacodec, groupe media), qui retombait sur le décodage logiciel.
+on boot
+    chown root media /dev/media0
+    chmod 0660 /dev/media0
+    chown root media /dev/video0
+    chmod 0660 /dev/video0
+    # ADB réseau sur le port fixe 5555 dès le premier démarrage (pas de contrôleur USB gadget sur cette box)
+    setprop service.adb.tcp.port 5555
+
+# Afficheur 7 segments de la façade (TM1623) : heure, deux points clignotants (voir vfd/x98h-vfd.c)
+service x98h_vfd /vendor/bin/x98h-vfd heure
+    class main
+    user root
+    group root
+    seclabel u:r:init:s0

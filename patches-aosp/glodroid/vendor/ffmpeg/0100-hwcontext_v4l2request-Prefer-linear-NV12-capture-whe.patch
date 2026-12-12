@@ -1,0 +1,36 @@
+From 489312fc02b54099a97d3006316b6c9e25758a29 Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 10:28:37 +0100
+Subject: [PATCH] hwcontext_v4l2request: Prefer linear NV12 capture when
+ available
+
+Allwinner Cedrus defaults to its 32x32 tiled NV12 (8-bit) or AFBC 10-bit
+format, neither of which can be transferred or mapped to system memory.
+Linear NV12 is offered by Cedrus for both 8-bit and 10-bit HEVC and can be
+transferred directly.
+---
+ libavutil/hwcontext_v4l2request.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/libavutil/hwcontext_v4l2request.c b/libavutil/hwcontext_v4l2request.c
+index b6633d9..a4759ab 100644
+--- a/libavutil/hwcontext_v4l2request.c
++++ b/libavutil/hwcontext_v4l2request.c
+@@ -264,6 +264,15 @@ static int v4l2request_select_capture_format(AVHWFramesContext *hwfc)
+         .type = type,
+     };
+ 
++    // Prefer linear NV12 when the driver offers it (for both 8-bit and 10-bit HEVC):
++    // Allwinner Cedrus defaults to tiled/AFBC formats that cannot be transferred or mapped.
++    while (ioctl(fctxi->video_fd, VIDIOC_ENUM_FMT, &fmtdesc) >= 0) {
++        if (fmtdesc.pixelformat == V4L2_PIX_FMT_NV12)
++            return v4l2request_set_format(hwfc, type, V4L2_PIX_FMT_NV12, 0);
++        fmtdesc.index++;
++    }
++    fmtdesc.index = 0;
++
+     // Get the driver preferred (or default) format
+     if (ioctl(fctxi->video_fd, VIDIOC_G_FMT, &format) < 0)
+         return AVERROR(errno);
+-- 
+2.34.1

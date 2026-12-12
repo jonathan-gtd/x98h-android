@@ -1,0 +1,30 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] media_codecs_ffmpeg_c2: Remove c2.ffmpeg.av1.decoder
+
+FFmpeg's built-in av1 decoder (without libdav1d) only supports hardware
+AV1 decoding, which Allwinner Cedrus does not have. Advertising it ahead
+of c2.android.av1.decoder breaks YouTube TV and any AV1 playback with
+ENOSYS. Removing it lets Google's software dav1d decoder handle AV1.
+
+---
+ media_codecs_ffmpeg_c2.xml | 6 ------
+ 1 file changed, 6 deletions(-)
+
+diff --git a/media_codecs_ffmpeg_c2.xml b/media_codecs_ffmpeg_c2.xml
+--- a/media_codecs_ffmpeg_c2.xml
++++ b/media_codecs_ffmpeg_c2.xml
+@@ -51,12 +51,6 @@
+         </MediaCodec>
+ 
+         <!-- video codecs -->
+-        <MediaCodec name="c2.ffmpeg.av1.decoder"   type="video/av01">
+-            <Alias name="OMX.ffmpeg.av1.decoder" />
+-            <Limit name="size" min="2x2" max="2048x2048" />
+-            <Limit name="alignment" value="2x2" />
+-            <Feature name="adaptive-playback" />
+-        </MediaCodec>
+         <MediaCodec name="c2.ffmpeg.h263.decoder"   type="video/3gpp">
+             <Alias name="OMX.ffmpeg.h263.decoder" />
+             <Limit name="size" min="2x2" max="2048x2048" />
+-- 
+2.43.0

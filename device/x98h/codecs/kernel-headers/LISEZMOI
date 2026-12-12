@@ -1,0 +1,2 @@
+En-têtes V4L2 du noyau de la box (ophub linux-6.18.67, make headers_install) pour la compilation de FFmpeg avec
+l'API V4L2 « request » (BOARD_FFMPEG_KERNEL_HEADERS_DIR) : contrôles stateless H.264, HEVC, MPEG-2, VP8 récents.

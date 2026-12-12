@@ -1,0 +1,40 @@
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Subject: [PATCH] Theme.Settings: Define expressiveSwitchStyle for SettingsLib
+
+SettingsLib's settingslib_expressive_preference_switch.xml references
+style="?expressiveSwitchStyle", which is missing from TvSettings'
+Theme.Settings, causing InflateException (missing layout_width) when
+opening screens such as Manage Keyboards.
+
+---
+ Settings/res/values/styles.xml | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/Settings/res/values/styles.xml b/Settings/res/values/styles.xml
+--- a/Settings/res/values/styles.xml
++++ b/Settings/res/values/styles.xml
+@@ -41,6 +41,14 @@
+     <!-- The primary theme used in AndroidManifest allowing overlay. -->
+     <style name="TvSettingsActivityTheme" parent="Theme.Settings.Transparent" />
+ 
++    <style name="TvSettingsExpressiveSwitchStyle">
++        <item name="android:layout_width">wrap_content</item>
++        <item name="android:layout_height">wrap_content</item>
++        <item name="android:background">@null</item>
++        <item name="android:clickable">false</item>
++        <item name="android:focusable">false</item>
++    </style>
++
+     <!-- Default Settings theme -->
+     <style name="Theme.Settings" parent="@style/Theme.Leanback">
+         <item name="android:windowBackground">@color/settings_background</item>
+@@ -52,6 +60,7 @@
+         <item name="wifi_friction">@drawable/wifi_friction</item>
+         <item name="wps_color">@color/normal</item>
+         <item name="switchStyle">@style/Widget.AppCompat.CompoundButton.Switch</item>
++        <item name="expressiveSwitchStyle">@style/TvSettingsExpressiveSwitchStyle</item>
+     </style>
+ 
+     <!-- The theme used for Connectivity in AndroidManifest allowing overlay. -->
+--
+2.43.0

@@ -1,0 +1,43 @@
+From 4e331ee35fdb5e102c801ba5f889cb0a26eb9d5b Mon Sep 17 00:00:00 2001
+From: Jonathan G <2879180+jonathan-gtd@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 23:43:17 +0100
+Subject: [PATCH] libcutils: Use memfd on kernels without ashmem
+
+Mainline kernels (5.18 and later) have no ashmem driver and no ashmem
+ioctls on memfd. Enable memfd by default and do not require those
+ioctls: the memfd code paths of libcutils do not use them.
+
+Change-Id: Ib5b8b832966c1de1e806583d6fb512611bd6315d
+---
+ libcutils/ashmem-dev.cpp | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/libcutils/ashmem-dev.cpp b/libcutils/ashmem-dev.cpp
+index 11aedb1..6fddc49 100644
+--- a/libcutils/ashmem-dev.cpp
++++ b/libcutils/ashmem-dev.cpp
+@@ -63,7 +63,7 @@ static bool __has_memfd_support() {
+     // property will be removed once we switch everything over to memfd.
+     //
+     // This can be set to true from the adb shell for debugging.
+-    if (!android::base::GetBoolProperty("sys.use_memfd", false)) {
++    if (!android::base::GetBoolProperty("sys.use_memfd", true)) {
+         if (debug_log) {
+             ALOGD("sys.use_memfd=false so memfd disabled");
+         }
+@@ -96,9 +96,10 @@ static bool __has_memfd_support() {
+     // Check that the kernel supports the ashmem ioctls on a memfd.
+     int ashmem_size = TEMP_FAILURE_RETRY(ioctl(fd, ASHMEM_GET_SIZE, 0));
+     if (ashmem_size != static_cast<int>(buf_size)) {
+-        ALOGE("ioctl(ASHMEM_GET_SIZE): %d != buf_size: %zd , no ashmem-memfd compat support",
++        // Mainline kernels have neither ashmem nor the ashmem ioctls on memfd: the memfd
++        // paths of this file do not need them, so memfd is still used.
++        ALOGW("ioctl(ASHMEM_GET_SIZE): %d != buf_size: %zd , no ashmem-memfd compat support",
+               ashmem_size, buf_size);
+-        return false;
+     }
+ 
+     if (debug_log) {
+-- 
+2.34.1
+
